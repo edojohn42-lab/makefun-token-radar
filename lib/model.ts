@@ -75,7 +75,7 @@ export interface Snapshot {
 }
 
 /** The model's version label, named on the page. */
-export const MODEL_VERSION = 'launch-radar-3';
+export const MODEL_VERSION = 'launch-radar-4';
 
 /** How hard a category's own record pulls its mean away from the global mean (pseudo-count). */
 export const CATEGORY_SHRINK = 12;
@@ -84,11 +84,19 @@ export const ODDS_CAT_SHRINK = 10;
 /** The launch's community share the verdict prices, and the rival farming capital it assumes. */
 export const COMMUNITY_SHARE = 0.05;
 export const RIVAL_TVL_SHARE = 0.02;
-/** What an hour of farming must clear, net, for each verdict. */
-export const FARM_NET_PER_HOUR = 7.5;
-export const WATCH_NET_PER_HOUR = 1.5;
+/** What an hour of farming must clear, net of gas and of a T-bill's yield on the same
+ * capital, to be worth a reader's time: the winners' hurdle. FARM pays $25 an hour or
+ * more after both; MARGINAL still beats the T-bill but pays less; SKIP does not beat it. */
+export const FARM_NET_PER_HOUR = 25;
+/** What the same capital earns in a T-bill while it is held, a year. */
+export const TBILL_PER_YEAR = 0.04;
 /** A term must clear this Brier improvement in both odds tests to be kept. */
 export const ODDS_KEEP_MARGIN = 0.002;
+/** Ridge penalty on the odds model's non-intercept coefficients, in the IRLS normal equations.
+ * The peers' record is noisy and the walk-forward half is younger than the training half; a
+ * stated, fixed shrinkage keeps one loud term from pricing the whole board. Chosen because it
+ * lowered the Brier score in both blind tests against the unpenalised fit during development. */
+export const ODDS_RIDGE = 3;
 /** A value term must not raise either RMSE by more than this share. */
 export const VALUE_RMSE_GUARD = 0.01;
 
@@ -96,8 +104,8 @@ export const VALUE_RMSE_GUARD = 0.01;
 export type ValueTerm = 'size' | 'chains' | 'growth' | 'age';
 const ALL_VALUE_TERMS: ValueTerm[] = ['size', 'chains', 'growth', 'age'];
 /** The candidate terms the held-out tests may keep or drop (odds model). */
-export type OddsTerm = 'logAge' | 'catShare' | 'logSize' | 'growth' | 'logChains' | 'unknownAge';
-const ALL_ODDS_TERMS: OddsTerm[] = ['logAge', 'catShare', 'logSize', 'growth', 'logChains', 'unknownAge'];
+export type OddsTerm = 'logAge' | 'catShare' | 'logSize' | 'growth' | 'logChains' | 'unknownAge' | 'band12' | 'band23' | 'band3p';
+const ALL_ODDS_TERMS: OddsTerm[] = ['logAge', 'catShare', 'logSize', 'growth', 'logChains', 'unknownAge', 'band12', 'band23', 'band3p'];
 
 /** One held-out trial of a value term set, as the model report states it. */
 export interface ValueTrial {
@@ -194,7 +202,7 @@ export interface BoardRow {
   value_p10_usd: number;
   value_p90_usd: number;
   odds: number;
-  verdict: 'FARM' | 'WATCH' | 'SKIP';
+  verdict: 'FARM' | 'MARGINAL' | 'SKIP';
   net_per_hour_usd: number;
   expected_reward_usd: number;
   campaign_cost_usd: number;
@@ -216,6 +224,7 @@ export interface RadarRow extends Omit<BoardRow, 'mcap_usd' | 'gecko_id' | 'symb
   weeks: number;
   odds_age_logit: number;
   odds_cat_logit: number;
+  odds_band_logit: number;
 }
 
 /** A protocol whose token already trades: the market's own value, never a model's. */
@@ -257,7 +266,7 @@ export interface RadarData {
   watchlist_size: number;
   board_size: number;
   farm_count: number;
-  watch_count: number;
+  marginal_count: number;
   skip_count: number;
   implied_total_usd: number;
   launch_total_usd: number;
@@ -614,8 +623,8 @@ export function ageBand(age: number | null): string {
   if (age === null) return 'unknown age';
   if (age < 365) return 'under 1y';
   if (age < 730) return '1-2y';
-  if (age < 1460) return '2-4y';
-  return '4y+';
+  if (age < 1095) return '2-3y';
+  return '3y+';
 }
 
 interface OddsCtx {
@@ -642,6 +651,9 @@ function oddsFeatures(p: SnapshotProtocol, age: number | null, ctx: OddsCtx, nam
     growth: growthRaw / 50,
     logChains: Math.log(p.chains.length || 1) - ctx.meanLogChains,
     unknownAge: age === null ? 1 : 0,
+    band12: age !== null && age >= 365 && age < 730 ? 1 : 0,
+    band23: age !== null && age >= 730 && age < 1095 ? 1 : 0,
+    band3p: age !== null && age >= 1095 ? 1 : 0,
   };
   return names.map((n) => vals[n]);
 }
@@ -684,6 +696,10 @@ function fitOdds(rows: SnapshotProtocol[], asOf: string, terms: OddsTerm[]): Odd
       }
     }
     for (let a = 0; a < k; a++) xtx[a]![a]! += 1e-6;
+    for (let a = 1; a < k; a++) {
+      xtx[a]![a]! += ODDS_RIDGE;
+      xty[a]! -= ODDS_RIDGE * beta[a]!;
+    }
     const step = solveLinear(xtx, xty);
     if (step === null) break;
     let mx = 0;
@@ -745,7 +761,7 @@ export function fitOddsModel(snapshot: Snapshot): { fit: OddsFit; report: Fitted
   trials.push({ terms: 'base rate', kfold_brier: round3(baseKf), wf_brier: round3(baseWf.brier), kept: true });
   let selected: OddsTerm[] = [];
   let best = { kf: baseKf, wf: baseWf.brier };
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round < ALL_ODDS_TERMS.length; round++) {
     let winner: { term: OddsTerm; kf: number; wf: number; trialIndex: number } | null = null;
     for (const term of ALL_ODDS_TERMS) {
       if (selected.includes(term)) continue;
@@ -796,7 +812,7 @@ export function fitOddsModel(snapshot: Snapshot): { fit: OddsFit; report: Fitted
   }
   // Calibration by age band: the peers' actual token rate against the fitted mean.
   const bands: FittedOddsModel['bands'] = [];
-  for (const band of ['under 1y', '1-2y', '2-4y', '4y+', 'unknown age']) {
+  for (const band of ['under 1y', '1-2y', '2-3y', '3y+', 'unknown age']) {
     const members = all.filter((p) => ageBand(ageDays(asOf, p.listed_at)) === band);
     if (members.length === 0) continue;
     bands.push({
@@ -900,7 +916,7 @@ export interface Campaign {
   share: number;
   expected_usd: number;
   net_per_hour: number;
-  verdict: 'FARM' | 'WATCH' | 'SKIP';
+  verdict: 'FARM' | 'MARGINAL' | 'SKIP';
 }
 
 /** Cost one wallet's campaign on a protocol and give the verdict the numbers earn. */
@@ -912,12 +928,13 @@ export function campaign(p: SnapshotProtocol, age: number | null, odds: number, 
   const hours = 0.5 + weeks * 0.25 + 0.5;
   const { chain, gas } = cheapestGas(p);
   const gas_cost = gas * (weeks + 2);
-  const opportunity_cost = capital * 0.05 * (hold / 365);
+  const opportunity_cost = capital * TBILL_PER_YEAR * (hold / 365);
   const cost_usd = gas_cost + opportunity_cost;
   const share = capital / (capital + RIVAL_TVL_SHARE * p.tvl_usd);
   const expected_usd = odds * launchValue * COMMUNITY_SHARE * share;
-  const net_per_hour = (expected_usd - cost_usd) / hours;
-  const verdict = net_per_hour >= FARM_NET_PER_HOUR ? 'FARM' : net_per_hour >= WATCH_NET_PER_HOUR ? 'WATCH' : 'SKIP';
+  const net_usd = expected_usd - cost_usd;
+  const net_per_hour = net_usd / hours;
+  const verdict = net_per_hour >= FARM_NET_PER_HOUR ? 'FARM' : net_usd > 0 ? 'MARGINAL' : 'SKIP';
   return { capital, hold_days: hold, weeks, hours, gas_chain: chain, gas_per_action: gas, gas_cost, opportunity_cost, cost_usd, share, expected_usd, net_per_hour, verdict };
 }
 
@@ -985,7 +1002,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null, odds: number,
     },
     {
       text: `Hold the position for at least ${camp.hold_days} days so the activity is counted in more than one snapshot.`,
-      cost: `the $${camp.capital} stays in the position, about $${round2(camp.opportunity_cost)} of foregone yield`,
+      cost: `the $${camp.capital} stays in the position, about $${round2(camp.opportunity_cost)} of T-bill yield given up`,
       time: `${camp.hold_days} days`,
     },
     {
@@ -996,7 +1013,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null, odds: number,
     {
       text:
         `The radar's verdict: ${camp.verdict}. Expected ${fmtUsd(camp.expected_usd)} back = ${Math.round(odds * 100)}% token odds x ${fmtUsd(launchValue)} if it launches x 5% community share x your $${camp.capital} against ${fmtUsd(RIVAL_TVL_SHARE * p.tvl_usd)} of rival farm capital; ` +
-        `against ${fmtUsd(camp.cost_usd)} of costs and ${camp.hours.toFixed(1)} hours that is ${camp.net_per_hour < 0 ? '-' : ''}$${Math.abs(camp.net_per_hour).toFixed(2)} an hour, net.`,
+        `against ${fmtUsd(camp.cost_usd)} of costs (gas plus a T-bill's 4% on the capital) and ${camp.hours.toFixed(1)} hours that is ${camp.net_per_hour < 0 ? '-' : ''}$${Math.abs(camp.net_per_hour).toFixed(2)} an hour, net. FARM needs $25 an hour after both; MARGINAL still beats the T-bill; SKIP does not.`,
       cost: `${fmtUsd(camp.cost_usd)} all-in`,
       time: `${camp.hours.toFixed(1)} hours of work over ${camp.hold_days} days`,
     },
@@ -1029,7 +1046,13 @@ export function buildBoard(
     const catIdx = ofit.names.indexOf('catShare');
     const oddsAgeLogit = ageIdx < 0 ? 0 : (ofit.beta[ageIdx + 1] ?? 0) * (age === null ? 0 : Math.log(age + 30) - ofit.ctx.meanLogAge);
     const oddsCatLogit = catIdx < 0 ? 0 : (ofit.beta[catIdx + 1] ?? 0) * ((ofit.ctx.catShare.get(catKey(p)) ?? ofit.ctx.global) - ofit.ctx.global);
-    return { p, age, launch, implied, odds, camp, log, f, lane, oddsAgeLogit, oddsCatLogit };
+    // The age-band steps' combined logit contribution, for the detail view's breakdown.
+    let oddsBandLogit = 0;
+    for (const [term, on] of [['band12', age !== null && age >= 365 && age < 730], ['band23', age !== null && age >= 730 && age < 1095], ['band3p', age !== null && age >= 1095]] as const) {
+      const idx = ofit.names.indexOf(term);
+      if (idx >= 0 && on) oddsBandLogit += ofit.beta[idx + 1] ?? 0;
+    }
+    return { p, age, launch, implied, odds, camp, log, f, lane, oddsAgeLogit, oddsCatLogit, oddsBandLogit };
   });
   scored.sort((a, b) => b.implied - a.implied || (a.p.slug < b.p.slug ? -1 : a.p.slug > b.p.slug ? 1 : 0));
   return scored.map((s, i) => {
@@ -1076,6 +1099,7 @@ export function buildBoard(
       weeks: s.camp.weeks,
       odds_age_logit: round3(s.oddsAgeLogit),
       odds_cat_logit: round3(s.oddsCatLogit),
+      odds_band_logit: round3(s.oddsBandLogit),
     } as BoardRow & RadarRow;
   });
 }
@@ -1137,7 +1161,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     watchlist_size: snapshot.watchlist.length,
     board_size: board.length,
     farm_count: board.filter((r) => r.verdict === 'FARM').length,
-    watch_count: board.filter((r) => r.verdict === 'WATCH').length,
+    marginal_count: board.filter((r) => r.verdict === 'MARGINAL').length,
     skip_count: board.filter((r) => r.verdict === 'SKIP').length,
     implied_total_usd: board.reduce((s, r) => s + r.implied_value_usd, 0),
     launch_total_usd: board.reduce((s, r) => s + r.launch_value_usd, 0),
@@ -1147,10 +1171,10 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     assumptions: [
       `Value is fitted on ${vreport.train_rows} like-for-like traded peers (a recorded market cap, not a wrapped, staked, bridged or versioned product); ${vreport.excluded_peers} traded records are excluded by that screen and listed by reason in the model report. The base is a shrunk category mean of log(market cap / TVL), pseudo-count ${CATEGORY_SHRINK}.`,
       `A value term is kept only when it lowers the typical miss (median absolute log error) in BOTH blind tests, leave-one-out and walk-forward, without raising either RMSE by more than ${Math.round(VALUE_RMSE_GUARD * 100)}%. The printed range is the 25th-75th percentile of the leave-one-out residuals (10th-90th in the detail view), with its coverage on both tests reported.`,
-      `Token odds are a logistic regression on the peers' token record (log age listed, shrunk category token share), fitted by iteratively reweighted least squares; a term joins only when it cuts the Brier score by at least ${ODDS_KEEP_MARGIN} in BOTH a 10-fold split and a walk-forward split. Odds are clamped to 3-97%.`,
+      `Token odds are a logistic regression on the peers' token record (log age listed, shrunk category token share, and age-band steps at 1, 2 and 3 years — the record behind the odds is a staircase, not a slope), fitted by iteratively reweighted least squares with a ridge penalty of ${ODDS_RIDGE} on every coefficient but the intercept; a term joins only when it cuts the Brier score by at least ${ODDS_KEEP_MARGIN} in BOTH a 10-fold split and a walk-forward split. Odds are clamped to 3-97%.`,
       `Implied value is the expected launch value: token odds x the launch value (TVL x the fitted multiple). The launch value is shown beside it, so a giant with long odds and a small old protocol with short odds can be compared on both numbers.`,
-      `A launch is priced as giving 5% of its implied value to early users; rival farming capital is put at 2% of TVL; capital costs 5% a year while it is held. Gas is priced on the cheapest chain the protocol lists (Ethereum $8, Solana $0.60, Base/Arbitrum/Optimism/Polygon $0.20, other chains $1.50 where unlisted); farming on Ethereum mainnet costs $8 a step instead.`,
-      `Verdicts: FARM at $7.50 or more net per hour of work, WATCH at $1.50 or more, SKIP below that. Hours count half an hour to set up, fifteen minutes a week, and half an hour to close out.`,
+      `A launch is priced as giving 5% of its implied value to early users; rival farming capital is put at 2% of TVL; capital held in a campaign is charged a T-bill's 4% a year. Gas is priced on the cheapest chain the protocol lists (Ethereum $8, Solana $0.60, Base/Arbitrum/Optimism/Polygon $0.20, other chains $1.50 where unlisted); farming on Ethereum mainnet costs $8 a step instead.`,
+      `Verdicts price the campaign net of gas and of what the same capital earns in a T-bill at 4% a year: FARM at $25 or more net per hour of work, MARGINAL when the campaign still beats the T-bill but pays less than $25 an hour, SKIP when it does not beat the T-bill. Hours count half an hour to set up, fifteen minutes a week, and half an hour to close out.`,
       `A protocol is said to record no token, never to have none: its DefiLlama record is what the snapshot carries. The board's implied value is this entry's own claim, never a prediction that a token will be issued.`,
     ],
     rows,

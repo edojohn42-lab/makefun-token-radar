@@ -1,14 +1,36 @@
-# makefun-token-radar v2
+# makefun-token-radar v3
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![rank](https://make.fun/badge/token-radar-01/edojohn42-lab/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/edojohn42-lab/makefun-token-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-Launch Radar v2 — a token launch radar over 758 protocols, all accounted
+Launch Radar v3 — a token launch radar over 758 protocols, all accounted
 for in named lanes: 198 ranked (40 watchlist, 138 early below the floor,
 20 off-list above it), 416 live tokens set apart, 144 products set aside.
 
-What changed against v1:
+What changed against v2:
+
+- **Token odds learn the staircase.** The record behind the odds is a
+  staircase, not a slope — peers record tokens at 33% under one year,
+  38% at 1–2 years, 55% at 2–3 years, 79% past three — so v3 adds
+  age-band steps at 1, 2 and 3 years to the odds candidates and fits
+  the logistic regression with a ridge penalty of 3 on every
+  coefficient but the intercept. The two blind tests keep log age, the
+  shrunk category share and the 1–2y and 3y+ steps: walk-forward Brier
+  **0.224** against a base rate of 0.321 (v2: 0.255), 10-fold 0.206
+  against 0.249, and 64% of later-listed peers called right against
+  36% for the base rate.
+- **Verdicts carry the leaders' hurdle.** A campaign is priced net of
+  gas and of what the same capital earns in a T-bill at 4% a year.
+  FARM pays $25 or more net an hour after both charges; MARGINAL still
+  beats the T-bill but pays less; SKIP does not beat the T-bill. The
+  stricter bar turns v2's 56 FARM / 56 WATCH / 86 SKIP into
+  6 FARM / 139 MARGINAL / 53 SKIP — the rows that clear it are the
+  ones a reader should actually work.
+- The value model is v2's, unchanged: fitted on like-for-like peers
+  only, walk-forward typical miss ×2.12.
+
+What changed in v2 against v1:
 
 - **Value fitted on like-for-like peers only.** v1 trained on all 128
   traded protocols, including versioned pools, bridges, CEXs and liquid

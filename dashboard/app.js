@@ -1,4 +1,4 @@
-// Launch Radar v2's dashboard. It reads window.RADAR (written beside
+// Launch Radar v3's dashboard. It reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, a filterable and
 // sortable table, a detail view for every protocol with its farm plan, the
 // live-token lane, and the model's own validation report. No network: every
@@ -14,8 +14,9 @@
 // The deposit control re-prices every verdict in the browser
 // (repriceVerdict): expected reward = odds x launch value x a 5% community
 // share x the wallet's share against rival capital of 2% of TVL, net of gas
-// on the protocol's cheapest chain and a 5%-a-year opportunity cost,
-// divided by the campaign's hours. The farm plan's last step states the
+// on the protocol's cheapest chain and a T-bill's 4%-a-year yield on the
+// capital, divided by the campaign's hours. FARM pays $25 an hour or more
+// after both; MARGINAL still beats the T-bill; SKIP does not. The farm plan's last step states the
 // same arithmetic at the default deposit, so the two always agree there.
 //
 // Implied value = token odds x launch value. Launch value = TVL x the
@@ -82,9 +83,9 @@
   function repriceVerdict(r, deposit) {
     var share = deposit / (deposit + 0.02 * r.tvl_usd);
     var expected = r.odds * r.launch_value_usd * 0.05 * share;
-    var cost = r.gas_per_action_usd * (r.weeks + 2) + deposit * 0.05 * (r.hold_days / 365);
+    var cost = r.gas_per_action_usd * (r.weeks + 2) + deposit * 0.04 * (r.hold_days / 365);
     var net = (expected - cost) / r.campaign_hours;
-    return { expected: expected, cost: cost, net: net, verdict: net >= 7.5 ? 'FARM' : net >= 1.5 ? 'WATCH' : 'SKIP' };
+    return { expected: expected, cost: cost, net: net, verdict: net >= 25 ? 'FARM' : expected - cost > 0 ? 'MARGINAL' : 'SKIP' };
   }
   function depositOf(r) { return state.deposit > 0 ? state.deposit : r.campaign_capital_usd; }
   function shownVerdict(r) {
@@ -105,7 +106,7 @@
       '<section class="strip">' +
       '<div class="kpi hot"><span>Protocols accounted for</span><b>' + L.total + '</b><small>' + L.ranked + ' ranked · ' + L.live + ' already trade · ' + L.set_aside + ' products set aside</small></div>' +
       '<div class="kpi"><span>Watchlist coverage</span><b>' + L.ranked_watchlist + ' / ' + D.watchlist_size + '</b><small>' + L.ranked_early + ' early below the floor · ' + L.ranked_offlist + ' off-list above it</small></div>' +
-      '<div class="kpi"><span>Farm verdicts</span><b>' + D.farm_count + ' FARM</b><small>' + D.watch_count + ' WATCH · ' + D.skip_count + ' SKIP, each priced net $/hour at the row\'s own deposit</small></div>' +
+      '<div class="kpi"><span>Worth farming, this scenario</span><b>' + D.farm_count + ' of ' + D.board_size + '</b><small>' + D.marginal_count + ' MARGINAL · ' + D.skip_count + ' SKIP — FARM nets $25 an hour or more after gas and a T-bill\'s yield; MARGINAL still beats the T-bill</small></div>' +
       '<div class="kpi"><span>Value model · typical miss</span><b>×' + Math.exp(V.wf_med).toFixed(2) + ' walk-fwd</b><small>×' + Math.exp(V.loo_med).toFixed(2) + ' leave-one-out · flat ×' + Math.exp(V.flat_wf_med).toFixed(2) + ' · ' + V.train_rows + ' like-for-like peers</small></div>' +
       '<div class="kpi"><span>Token odds · Brier</span><b>' + O.brier_wf + ' walk-fwd</b><small>base rate ' + O.brier_base_wf + ' · 10-fold ' + O.brier_10fold + ' vs ' + O.brier_base_10fold + ' · ' + Math.round(O.acc_wf * 100) + '% of later peers called right</small></div>' +
       '<div class="kpi"><span>Is the printed range honest?</span><b>' + Math.round(V.wf_cov_p50 * 100) + '% · ' + Math.round(V.wf_cov_p80 * 100) + '%</b><small>of later peers fall inside the printed P25–P75 (stated 50%) and P10–P90 (stated 80%)</small></div>' +
@@ -200,11 +201,11 @@
       '<select id="cat"><option value="all">All categories</option>' + cats + '</select>' +
       '<select id="chain"><option value="all">All chains</option>' + chs + '</select>' +
       '<select id="verdict"><option value="all">All verdicts</option>' +
-      ['FARM', 'WATCH', 'SKIP'].map(function (v) { return '<option' + (state.verdict === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>' +
+      ['FARM', 'MARGINAL', 'SKIP'].map(function (v) { return '<option' + (state.verdict === v ? ' selected' : '') + '>' + v + '</option>'; }).join('') + '</select>' +
       '<label>Deposit <select id="deposit">' + depOpts + '</select></label>' +
       '<button id="csv">CSV</button><button id="json">JSON</button>' +
       '<span class="count">' + rows.length + ' of ' + D.board_size + ' ranked protocols · ' + usd(D.rows.reduce(function (s, r) { return s + r.tvl_usd; }, 0)) + ' TVL · ' + usd(D.implied_total_usd) + ' implied</span></div>' +
-      '<p class="note">Ranked by <b>implied value</b> = token odds × <b>launch value</b> (TVL × the fitted multiple). The range is the printed P25–P75. The <b>verdict</b> prices one wallet\'s campaign net per hour at the deposit above — change it and every verdict re-prices. Click any row for its farm plan and the arithmetic.</p>' +
+      '<p class="note">Ranked by <b>implied value</b> = token odds × <b>launch value</b> (TVL × the fitted multiple). The range is the printed P25–P75. The <b>verdict</b> prices one wallet\'s campaign net of gas and a T-bill\'s yield at the deposit above: FARM pays $25 an hour or more, MARGINAL still beats the T-bill, SKIP does not — change the deposit and every verdict re-prices. Click any row for its farm plan and the arithmetic.</p>' +
       '<table class="board"><thead><tr>' + th('#', 'rank', 'n') + th('Protocol', 'name') + th('TVL', 'tvl_usd', 'n') + th('7d', 'change_7d', 'n hideS') + th('No-token age', 'age_days', 'n hideS') + th('Token odds', 'odds', 'n') + th('If it launches', 'launch_value_usd', 'n') + th('Implied value · P25–P75', 'implied_value_usd', 'n') + th('Net $/hr', 'net', 'n') + th('Verdict', 'verdict') + '</tr></thead><tbody>';
     rows.forEach(function (r) {
       var sv = shownVerdict(r);
@@ -304,8 +305,8 @@
       ' for ' + esc(r.category || 'uncategorised') + ') is the shrunk mean mcap/TVL of the ' + D.value.train_rows + ' like-for-like traded peers in that category; the size term (×' + r.model.size_multiplier +
       ') and chain term (×' + r.model.chains_multiplier + ') are the adjustments both blind tests kept. Implied value = token odds × launch value: ' + Math.round(r.odds * 100) + '% × ' + usd(r.launch_value_usd) + ' = ' + usd(r.implied_value_usd) +
       '. The printed range spreads the implied value by the leave-one-out residuals\' 25th–75th percentiles; the outer range is the 10th–90th.</p>' +
-      '<h3 class="sec">How the odds are fitted</h3><p class="explain">Token odds are a logistic regression on the peers\' record, not a hand-set blend. Intercept ' + D.odds.intercept +
-      ' log-odds, plus an age term of ' + r.odds_age_logit + ' (this protocol has run ' + ageFmt(r.age_days) + ' with no token recorded) and a category term of ' + r.odds_cat_logit +
+      '<h3 class="sec">How the odds are fitted</h3><p class="explain">Token odds are a logistic regression on the peers\' record, not a hand-set blend, ridge-shrunk so no single term prices the board. Intercept ' + D.odds.intercept +
+      ' log-odds, plus an age term of ' + r.odds_age_logit + ' (this protocol has run ' + ageFmt(r.age_days) + ' with no token recorded), an age-band step of ' + r.odds_band_logit + ' (the record is a staircase: peers past 1, 2 and 3 years record tokens at step-changed rates) and a category term of ' + r.odds_cat_logit +
       ' (its category\'s shrunk token share against the global ' + Math.round(D.odds.base_rate * 100) + '%). Walk-forward Brier ' + D.odds.brier_wf + ' against a base rate of ' + D.odds.brier_base_wf + '; ' + Math.round(D.odds.acc_wf * 100) + '% of later-listed peers are called right.</p>' +
       '<h3 class="sec">Farm plan — $' + dep + ' at ' + esc(r.gas_chain) + '</h3><table class="plan"><thead><tr><th>When</th><th>Step</th><th class="n">Cost</th><th class="n">Time</th></tr></thead><tbody>' + plan + '</tbody></table>' +
       '<div class="budget">Budget: $' + dep + ' of capital, ' + usd(sv.cost) + ' all-in costs, ' + r.campaign_hours.toFixed(1) + ' hours of work over ' + r.hold_days + ' days, against an expected ' + usd(sv.expected) +
@@ -389,14 +390,14 @@
       '</tbody></table><p>The range is wide because the peers\' own multiples are wide — a 70× ±RMSE band would say nothing at all, so the board prints the calibrated middle half instead, and shows the miss rate beside it.</p></div></div>' +
       '<div class="evidence"><div class="card"><h3>Token odds — out-of-sample evidence (oddsLadder)</h3>' +
       '<table class="mini"><thead><tr><th>Term set</th><th class="n">Brier · 10-fold</th><th class="n">Brier · walk-fwd</th><th>Verdict</th></tr></thead><tbody>' + ot + '</tbody></table>' +
-      '<p>Logistic regression by iteratively reweighted least squares, intercept ' + O.intercept + ', kept terms ' + (O.selected_terms.join(', ') || 'none') + ' (β ' + Object.keys(O.beta).map(function (k) { return k + ' ' + O.beta[k]; }).join(', ') + '). ' +
+      '<p>Logistic regression by iteratively reweighted least squares with a ridge penalty of 3 on every coefficient but the intercept, intercept ' + O.intercept + ', kept terms ' + (O.selected_terms.join(', ') || 'none') + ' (β ' + Object.keys(O.beta).map(function (k) { return k + ' ' + O.beta[k]; }).join(', ') + '). The age-band steps exist because the record below is a staircase, not a slope: each step is kept only when both blind tests vote for it, like every other term. ' +
       'Walk-forward: Brier ' + O.brier_wf + ' against a base rate of ' + O.brier_base_wf + '; ' + Math.round(O.acc_wf * 100) + '% of later-listed peers called right, against ' + Math.round(O.acc_base_wf * 100) + '% for the base rate. Sign holds in bootstrap: ' + Object.keys(O.sign_hold).map(function (k) { return k + ' ' + Math.round(O.sign_hold[k] * 100) + '%'; }).join(', ') + '.</p></div>' +
       '<div class="card"><h3>The record behind the odds</h3>' +
       '<table class="mini"><thead><tr><th>Age band</th><th class="n">Peers</th><th class="n">Actually record a token</th><th class="n">Fitted odds (mean)</th></tr></thead><tbody>' + bands + '</tbody></table>' +
       '<p>Older protocols record tokens far more often; the odds say so. The unknown-age band is the one miscalibration the model admits: its protocols are mostly old token-holders whose listing date the snapshot does not carry.</p></div></div>' +
       '<h3 class="sec">The peers behind the value (valueScatter)</h3>' + scatterSvg() +
       '<p class="explain">Each dot is one of the ' + V.train_rows + ' like-for-like traded peers; the amber line is the fitted model. A protocol\'s launch value is its TVL read off this line through its own category.</p>' +
-      '<h3 class="sec">Farm verdicts</h3><p class="explain">Each row\'s campaign is priced in its farm plan\'s last step: expected reward = odds × launch value × a 5% community share × the wallet\'s share against rival capital of 2% of TVL, net of gas on the protocol\'s cheapest chain and a 5%-a-year opportunity cost on the capital, divided by the campaign\'s hours (half an hour to set up, fifteen minutes a week, half an hour to close out). FARM is $7.50 or more net an hour, WATCH is $1.50 or more, SKIP is below that. On this board: ' + D.farm_count + ' FARM, ' + D.watch_count + ' WATCH, ' + D.skip_count + ' SKIP. The deposit control on the board re-prices every verdict from the same arithmetic.</p>' +
+      '<h3 class="sec">Farm verdicts</h3><p class="explain">Each row\'s campaign is priced in its farm plan\'s last step: expected reward = odds × launch value × a 5% community share × the wallet\'s share against rival capital of 2% of TVL, net of gas on the protocol\'s cheapest chain and of what the same capital earns in a T-bill at 4% a year, divided by the campaign\'s hours (half an hour to set up, fifteen minutes a week, half an hour to close out). FARM pays $25 or more net an hour after both charges; MARGINAL still beats the T-bill but pays less; SKIP does not beat the T-bill. On this board: ' + D.farm_count + ' FARM, ' + D.marginal_count + ' MARGINAL, ' + D.skip_count + ' SKIP. The deposit control on the board re-prices every verdict from the same arithmetic.</p>' +
       '<h3 class="sec">Assumptions, stated</h3><ul class="assump">' + D.assumptions.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' +
       '<h3 class="sec">Category multiples (shrunk, like-for-like traded peers)</h3><table class="mini"><thead><tr><th>Category</th><th class="n">Traded peers</th><th class="n">Multiple of TVL</th></tr></thead><tbody>' + cats + '</tbody></table>' +
       '</section>' + foot();

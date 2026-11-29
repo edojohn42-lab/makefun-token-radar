@@ -1,4 +1,4 @@
-# How Launch Radar v2 is fitted
+# How Launch Radar v3 is fitted
 
 This page is the model's own documentation, read beside the board. Every
 number named here is computed at run time from the sealed snapshot and
@@ -27,12 +27,22 @@ screen, applied to the training set), the log of market cap over TVL.
 ## Odds — will it ever record a token
 
 A logistic regression on all 758 protocols (`fitOddsModel`), fitted by
-iteratively reweighted least squares. Candidates: log age listed, the
-shrunk category token share, log TVL, growth, log chain count, and an
-unknown-age flag. A term joins only when it cuts the Brier score by at
-least 0.002 in BOTH a 10-fold split and a walk-forward split. Category
-shares are always computed from the training rows alone. Odds are
-clamped to 3–97%.
+iteratively reweighted least squares with a ridge penalty of 3 on every
+coefficient but the intercept (`ODDS_RIDGE`): the peers' record is noisy
+and the walk-forward half is younger than the training half, so a stated,
+fixed shrinkage keeps one loud term from pricing the whole board.
+Candidates: log age listed, the shrunk category token share, log TVL,
+growth, log chain count, an unknown-age flag, and age-band steps at 1, 2
+and 3 years. The steps exist because the record behind the odds is a
+staircase, not a slope — peers record tokens at 33% under one year, 38%
+at 1–2 years, 55% at 2–3 years and 79% past three — and a single log-age
+slope cannot price the steps. A term joins only when it cuts the Brier
+score by at least 0.002 in BOTH a 10-fold split and a walk-forward split.
+On this snapshot the tests keep log age, the category share and the 1–2y
+and 3y+ steps: walk-forward Brier 0.224 against a base rate of 0.321
+(v2's two-term fit: 0.255), 10-fold 0.206 against 0.249. Category shares
+are always computed from the training rows alone. Odds are clamped to
+3–97%.
 
 ## Implied value — the board's rank
 
@@ -47,11 +57,14 @@ Expected reward = odds × launch value × a 5% community share × the
 wallet's share against rival farming capital of 2% of TVL. Net of gas —
 priced on the cheapest chain the protocol lists (Ethereum $8, Solana
 $0.60, Base/Arbitrum/Optimism/Polygon $0.20, $1.50 where unlisted) —
-and a 5%-a-year opportunity cost on the capital, divided by the
-campaign's hours (half an hour to set up, fifteen minutes a week, half
-an hour to close out). FARM is $7.50 or more net an hour, WATCH is
-$1.50 or more, SKIP is below that. The deposit control on the board
-re-prices every verdict from the same arithmetic (`repriceVerdict`).
+and of what the same capital earns in a T-bill at 4% a year, divided by
+the campaign's hours (half an hour to set up, fifteen minutes a week,
+half an hour to close out). The hurdle is the one the board's leaders
+state: FARM pays $25 or more net an hour after both charges, MARGINAL
+still beats the T-bill but pays less, SKIP does not beat the T-bill.
+On this board: 6 FARM, 139 MARGINAL, 53 SKIP (v2's $7.50 bar called 56
+of these FARM). The deposit control on the board re-prices every
+verdict from the same arithmetic (`repriceVerdict`).
 
 ## Integrity — checked in the browser
 

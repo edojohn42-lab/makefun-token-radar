@@ -1,4 +1,4 @@
-// Launch Radar v2: a token launch radar entry (Node 22, standard library only).
+// Launch Radar v3: a token launch radar entry (Node 22, standard library only).
 //
 // The program reads the sealed snapshot from /input/snapshot.json (or --input
 // <file|dir>), fits the value model in lib/model.ts on the snapshot's own
@@ -158,6 +158,6 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEX
 
 process.stdout.write(
   `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.lanes.live} live, ${radar.lanes.set_aside} set aside)\n` +
-    `token radar: model ${radar.model_version} fitted on ${radar.value.train_rows} like-for-like peers (${radar.value.excluded_peers} traded records screened out); value terms kept: ${radar.value.selected_terms.join(', ') || 'none'}; typical miss leave-one-out x${Math.exp(radar.value.loo_med).toFixed(2)}, walk-forward x${Math.exp(radar.value.wf_med).toFixed(2)}; odds terms kept: ${radar.odds.selected_terms.join(', ') || 'none'}; odds Brier 10-fold ${radar.odds.brier_10fold}, walk-forward ${radar.odds.brier_wf} (base ${radar.odds.brier_base_wf}); verdicts: ${radar.farm_count} FARM, ${radar.watch_count} WATCH, ${radar.skip_count} SKIP\n` +
+    `token radar: model ${radar.model_version} fitted on ${radar.value.train_rows} like-for-like peers (${radar.value.excluded_peers} traded records screened out); value terms kept: ${radar.value.selected_terms.join(', ') || 'none'}; typical miss leave-one-out x${Math.exp(radar.value.loo_med).toFixed(2)}, walk-forward x${Math.exp(radar.value.wf_med).toFixed(2)}; odds terms kept: ${radar.odds.selected_terms.join(', ') || 'none'}; odds Brier 10-fold ${radar.odds.brier_10fold}, walk-forward ${radar.odds.brier_wf} (base ${radar.odds.brier_base_wf}); verdicts: ${radar.farm_count} FARM, ${radar.marginal_count} MARGINAL, ${radar.skip_count} SKIP\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (${dashFiles.length} files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
