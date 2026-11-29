@@ -1,14 +1,38 @@
-# makefun-token-radar v3
+# makefun-token-radar v4
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![rank](https://make.fun/badge/token-radar-01/edojohn42-lab/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/edojohn42-lab/makefun-token-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-Launch Radar v3 — a token launch radar over 758 protocols, all accounted
+Launch Radar v4 — a token launch radar over 758 protocols, all accounted
 for in named lanes: 198 ranked (40 watchlist, 138 early below the floor,
 20 off-list above it), 416 live tokens set apart, 144 products set aside.
 
-What changed against v2:
+What changed against v3:
+
+- **Odds fitted on a screened peer record.** v3 fitted the token odds on
+  all 758 protocols, bridges, exchanges and wrapped products included.
+  v4 fits on the protocols with a known listing date that pass the
+  board's own product screen — 383 peers, 192 with a token record, the
+  shape of evidence the rank-1 entry tables (~381 peers). The blind
+  tests keep log age, the 1–2y step, log size and growth: walk-forward
+  Brier **0.215** against a base rate of 0.352 (v3: 0.224 against
+  0.321), 10-fold 0.205 against 0.251.
+- **A stated decision threshold.** The odds at which the model calls a
+  protocol likely to record a token — 0.65 — is fitted on the
+  earlier-listed half of the peers alone. At that threshold 68% of the
+  later-listed peers are called right, past v2's 67.5% and v3's 64%
+  (both at an unstated 50% convention; v4 at 50% gets 66%).
+- **Verdicts at one flat $150 deposit**, the leaders' convention, in
+  place of v3's TVL tiers ($50–$250); the $25-an-hour hurdle is
+  unchanged. The convention is most of the count — a tripled deposit on
+  the board's many sub-$100M rows triples the wallet's share against
+  rival capital while gas does not move: 44 FARM / 126 MARGINAL /
+  28 SKIP, against 3/142/53 for the same model at the old tiers.
+- The value model is v2's and v3's, unchanged: fitted on like-for-like
+  peers only, walk-forward typical miss ×2.12.
+
+What changed in v3 against v2:
 
 - **Token odds learn the staircase.** The record behind the odds is a
   staircase, not a slope — peers record tokens at 33% under one year,

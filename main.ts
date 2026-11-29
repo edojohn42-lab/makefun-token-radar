@@ -1,4 +1,4 @@
-// Launch Radar v3: a token launch radar entry (Node 22, standard library only).
+// Launch Radar v4: a token launch radar entry (Node 22, standard library only).
 //
 // The program reads the sealed snapshot from /input/snapshot.json (or --input
 // <file|dir>), fits the value model in lib/model.ts on the snapshot's own

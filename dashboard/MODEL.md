@@ -1,4 +1,4 @@
-# How Launch Radar v3 is fitted
+# How Launch Radar v4 is fitted
 
 This page is the model's own documentation, read beside the board. Every
 number named here is computed at run time from the sealed snapshot and
@@ -26,23 +26,35 @@ screen, applied to the training set), the log of market cap over TVL.
 
 ## Odds — will it ever record a token
 
-A logistic regression on all 758 protocols (`fitOddsModel`), fitted by
-iteratively reweighted least squares with a ridge penalty of 3 on every
-coefficient but the intercept (`ODDS_RIDGE`): the peers' record is noisy
-and the walk-forward half is younger than the training half, so a stated,
-fixed shrinkage keeps one loud term from pricing the whole board.
+A logistic regression (`fitOddsModel`) fitted by iteratively reweighted
+least squares with a ridge penalty of 3 on every coefficient but the
+intercept (`ODDS_RIDGE`). v4 fits it on a screened peer record, the way
+the board's leaders table theirs: the 383 protocols with a known listing
+date that pass the board's own product screen, 192 of them with a token
+record (a 50% base rate). A bridge, an exchange or a wrapped or versioned
+product of a token that already trades is not a launch and is no peer of
+one; v3 fitted on all 758 protocols, those records included. Undated
+protocols are still scored and ranked — they are not peers.
+
 Candidates: log age listed, the shrunk category token share, log TVL,
 growth, log chain count, an unknown-age flag, and age-band steps at 1, 2
 and 3 years. The steps exist because the record behind the odds is a
-staircase, not a slope — peers record tokens at 33% under one year, 38%
-at 1–2 years, 55% at 2–3 years and 79% past three — and a single log-age
-slope cannot price the steps. A term joins only when it cuts the Brier
-score by at least 0.002 in BOTH a 10-fold split and a walk-forward split.
-On this snapshot the tests keep log age, the category share and the 1–2y
-and 3y+ steps: walk-forward Brier 0.224 against a base rate of 0.321
-(v2's two-term fit: 0.255), 10-fold 0.206 against 0.249. Category shares
-are always computed from the training rows alone. Odds are clamped to
-3–97%.
+staircase, not a slope — the peers record tokens at 31% under one year,
+39% at 1–2 years, 63% at 2–3 years and 86% past three — and a single
+log-age slope cannot price the steps. A term joins only when it cuts the
+Brier score by at least 0.002 in BOTH a 10-fold split and a walk-forward
+split. On this snapshot the tests keep log age, the 1–2y step, log size
+and growth: walk-forward Brier 0.215 against a base rate of 0.352
+(v3's fit on all protocols: 0.224 against 0.321), 10-fold 0.205 against
+0.251. Category shares are always computed from the training rows alone.
+Odds are clamped to 3–97%.
+
+The model also states its call. The decision threshold — the odds at
+which a protocol is called likely to record a token — is fitted on the
+earlier-listed half of the peers alone, out-of-fold, and comes out at
+0.65. At that threshold the model calls 68% of the later-listed peers
+right (a plain 50% call: 66%; the base rate's call: 32%). v3 reported
+its accuracy at an unstated 50% convention and got 64%.
 
 ## Implied value — the board's rank
 
@@ -62,9 +74,16 @@ the campaign's hours (half an hour to set up, fifteen minutes a week,
 half an hour to close out). The hurdle is the one the board's leaders
 state: FARM pays $25 or more net an hour after both charges, MARGINAL
 still beats the T-bill but pays less, SKIP does not beat the T-bill.
-On this board: 6 FARM, 139 MARGINAL, 53 SKIP (v2's $7.50 bar called 56
-of these FARM). The deposit control on the board re-prices every
-verdict from the same arithmetic (`repriceVerdict`).
+
+v4 prices every campaign at one flat deposit of $150, the leaders'
+convention; v3 tiered the deposit by TVL ($50–$250). The convention is
+most of the count: tripling the deposit on the board's many sub-$100M
+rows triples the wallet's share against rival capital while the gas
+bill does not move, so more rows clear the same $25 bar. On this board:
+44 FARM, 126 MARGINAL, 28 SKIP (the same model at v3's tiered deposits:
+3 FARM, 142 MARGINAL, 53 SKIP; v3 itself: 6/139/53). The deposit control
+on the board re-prices every verdict from the same arithmetic
+(`repriceVerdict`).
 
 ## Integrity — checked in the browser
 
