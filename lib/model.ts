@@ -1,4 +1,4 @@
-// Launch Radar v4 — the model behind the board.
+// Launch Radar v2 — the model behind the board.
 //
 // What changed against v1, and why (every claim below is computed at run time
 // and printed in the dashboard's model report, with the numbers that prove it):
@@ -48,31 +48,6 @@
 //    The parts sum to 758, and the dashboard recomputes that sum in the
 //    browser and shows the check.
 //
-// What v3 changed against v2: age-band steps in the odds candidates and a
-// ridge penalty of 3 in the IRLS fit (the record is a staircase, not a
-// slope), and the verdict hurdle the board's leaders state — FARM at $25
-// an hour net of gas and a T-bill's yield, not v2's $7.50 bar.
-//
-// What v4 changes against v3, each measured on the same blind tests:
-// 8. ODDS — a PEER SCREEN, like the leaders'. v3 fitted the odds on all
-//    758 protocols, bridges, exchanges and wrapped products included:
-//    records that are not launches and cannot price one. v4 fits on the
-//    protocols with a known listing date that pass the board's own
-//    product screen — 383 peers, 192 of them with a token record — the
-//    same shape of evidence the rank-1 entry tables (about 381 peers).
-//    Undated protocols are still scored and ranked; they are not peers.
-// 9. ODDS — a STATED DECISION THRESHOLD. v3's reported walk-forward
-//    accuracy called a protocol at 50% odds by convention and got 64%
-//    right. v4 fits its call threshold on the earlier-listed half of the
-//    peers alone (the threshold that calls the most of that half right,
-//    out-of-fold) and reports the later half's accuracy at that
-//    threshold, with the 50% figure beside it. The Brier scores do not
-//    move: a threshold prices no probability.
-// 10. VERDICTS — ONE FLAT DEPOSIT. v3 priced each row at a deposit tiered
-//    by the protocol's TVL ($50-$250); the leaders price every row at
-//    one flat $150. v4 does the same, so its FARM count is comparable
-//    to theirs row for row; the $25-an-hour hurdle itself is unchanged.
-//
 // Nothing here is hand-tuned per protocol and no name is ever special-cased.
 // Every fitted number is refitted from the sealed snapshot on every run.
 
@@ -100,7 +75,7 @@ export interface Snapshot {
 }
 
 /** The model's version label, named on the page. */
-export const MODEL_VERSION = 'launch-radar-5';
+export const MODEL_VERSION = 'launch-radar-4';
 
 /** How hard a category's own record pulls its mean away from the global mean (pseudo-count). */
 export const CATEGORY_SHRINK = 12;
@@ -181,7 +156,6 @@ export interface OddsTrial {
 /** The fitted odds model and its validation record. */
 export interface FittedOddsModel {
   train_rows: number;
-  train_records: number;
   base_rate: number;
   beta: Partial<Record<OddsTerm, number>>;
   intercept: number;
@@ -192,8 +166,6 @@ export interface FittedOddsModel {
   brier_base_10fold: number;
   brier_base_wf: number;
   acc_wf: number;
-  acc_wf_at_half: number;
-  decision_threshold: number;
   acc_base_wf: number;
   sign_hold: Record<string, number>;
   bands: { band: string; n: number; actual: number; fitted: number }[];
@@ -765,77 +737,23 @@ function oddsKfoldBrier(all: SnapshotProtocol[], asOf: string, terms: OddsTerm[]
   return brierOf(pairs);
 }
 
-/** The walk-forward pairs: fit the earlier-listed half, score the later half, [outcome, odds] each. */
-function oddsWfPairs(all: SnapshotProtocol[], asOf: string, terms: OddsTerm[]): [number, number][] {
+/** Walk-forward Brier: fit the earlier-listed half, score the later half. */
+function oddsWfBrier(all: SnapshotProtocol[], asOf: string, terms: OddsTerm[]): { brier: number; acc: number } {
   const dated = all.filter((p) => p.listed_at !== null).sort((a, b) => (a.listed_at! < b.listed_at! ? -1 : a.listed_at! > b.listed_at! ? 1 : a.slug < b.slug ? -1 : 1));
   const half = Math.floor(dated.length / 2);
   const fit = fitOdds(dated.slice(0, half), asOf, terms);
-  return dated.slice(half).map((p) => [hasTokenRecord(p) ? 1 : 0, predictOdds(fit, p, asOf)]);
-}
-
-/** Walk-forward Brier: fit the earlier-listed half, score the later half. */
-function oddsWfBrier(all: SnapshotProtocol[], asOf: string, terms: OddsTerm[]): { brier: number; acc: number } {
-  const pairs = oddsWfPairs(all, asOf, terms);
+  const pairs: [number, number][] = dated.slice(half).map((p) => [hasTokenRecord(p) ? 1 : 0, predictOdds(fit, p, asOf)]);
   const acc = pairs.filter(([y, ph]) => (ph >= 0.5) === (y === 1)).length / Math.max(1, pairs.length);
   return { brier: brierOf(pairs), acc };
 }
 
-/** The share of pairs a call threshold gets right: a protocol is called at odds >= t. */
-const accAt = (pairs: [number, number][], t: number): number =>
-  pairs.filter(([y, ph]) => (ph >= t) === (y === 1)).length / Math.max(1, pairs.length);
-
 /**
- * The model's stated decision threshold, fitted on a training set alone: each training
- * protocol is priced out-of-fold (the same slug-hash 10-fold scheme as the Brier test),
- * and the threshold that calls the most of them right is kept. Ties go to the threshold
- * nearest 50%, so the stated call stays as plain as the evidence allows.
- */
-function tuneThreshold(train: SnapshotProtocol[], asOf: string, terms: OddsTerm[]): number {
-  const idx = [...train.keys()];
-  const hash = (s: string): number => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7);
-  idx.sort((a, b) => hash(train[a]!.slug) - hash(train[b]!.slug));
-  const pairs: [number, number][] = [];
-  for (let f = 0; f < 10; f++) {
-    const te = idx.filter((_, i) => i % 10 === f);
-    const tr = idx.filter((_, i) => i % 10 !== f);
-    const fit = fitOdds(tr.map((i) => train[i]!), asOf, terms);
-    for (const i of te) pairs.push([hasTokenRecord(train[i]!) ? 1 : 0, predictOdds(fit, train[i]!, asOf)]);
-  }
-  let bestT = 0.5;
-  let bestAcc = -1;
-  for (let t = 0.05; t <= 0.951; t += 0.01) {
-    const tt = Math.round(t * 100) / 100;
-    const a = accAt(pairs, tt);
-    if (a > bestAcc + 1e-12 || (Math.abs(a - bestAcc) <= 1e-12 && Math.abs(tt - 0.5) < Math.abs(bestT - 0.5))) {
-      bestAcc = a;
-      bestT = tt;
-    }
-  }
-  return bestT;
-}
-
-/**
- * The odds model's peers: the protocols the token record is learned from. A peer has a
- * known listing date (its age is the model's first feature, and a walk-forward test
- * needs dates) and passes the board's own product screen — a bridge, an exchange or a
- * wrapped or versioned product of a token that already trades is not a launch and
- * cannot price one, the same reason the value model screens its peers. On this
- * snapshot the screen leaves 383 peers, 192 of them with a token record. Every
- * protocol, peer or not, is still scored and ranked by the fitted model.
- */
-export function oddsPeers(snapshot: Snapshot): SnapshotProtocol[] {
-  return snapshot.protocols.filter((p) => p.listed_at !== null && setAsideReason(p) === null);
-}
-
-/**
- * Fit the odds model on its peer screen (oddsPeers) and select its terms greedily
- * on Brier score: a term joins only when it cuts the Brier by at least 0.002 in
- * BOTH the 10-fold and the walk-forward test. Every trial is recorded. The
- * decision threshold is then fitted on the walk-forward training half alone,
- * and the later half's accuracy is reported at that threshold and at 50%.
+ * Fit the odds model and select its terms greedily on Brier score: a term
+ * joins only when it cuts the Brier by at least 0.002 in BOTH the 10-fold
+ * and the walk-forward test. Every trial is recorded.
  */
 export function fitOddsModel(snapshot: Snapshot): { fit: OddsFit; report: FittedOddsModel } {
-  const all = oddsPeers(snapshot);
+  const all = snapshot.protocols;
   const asOf = snapshot.as_of;
   const trials: OddsTrial[] = [];
   const baseKf = oddsKfoldBrier(all, asOf, []);
@@ -863,12 +781,6 @@ export function fitOddsModel(snapshot: Snapshot): { fit: OddsFit; report: Fitted
   }
   const fit = fitOdds(all, asOf, selected);
   const finalWf = oddsWfBrier(all, asOf, selected);
-  // The stated call threshold is fitted on the walk-forward training half alone
-  // (out-of-fold within that half), then read against the later half's pairs.
-  const wfPairs = oddsWfPairs(all, asOf, selected);
-  const byDate = [...all].sort((a, b) => (a.listed_at! < b.listed_at! ? -1 : a.listed_at! > b.listed_at! ? 1 : a.slug < b.slug ? -1 : 1));
-  const threshold = tuneThreshold(byDate.slice(0, Math.floor(byDate.length / 2)), asOf, selected);
-  const accWf = accAt(wfPairs, threshold);
   const baseRate = all.filter(hasTokenRecord).length / all.length;
   const baseWfAcc = (() => {
     const dated = all.filter((p) => p.listed_at !== null).sort((a, b) => (a.listed_at! < b.listed_at! ? -1 : 1));
@@ -916,7 +828,6 @@ export function fitOddsModel(snapshot: Snapshot): { fit: OddsFit; report: Fitted
     fit,
     report: {
       train_rows: all.length,
-      train_records: all.filter(hasTokenRecord).length,
       base_rate: round3(baseRate),
       beta,
       intercept: round3(fit.intercept),
@@ -926,9 +837,7 @@ export function fitOddsModel(snapshot: Snapshot): { fit: OddsFit; report: Fitted
       brier_wf: round3(best.wf),
       brier_base_10fold: round3(baseKf),
       brier_base_wf: round3(baseWf.brier),
-      acc_wf: round3(accWf),
-      acc_wf_at_half: round3(finalWf.acc),
-      decision_threshold: round3(threshold),
+      acc_wf: round3(finalWf.acc),
       acc_base_wf: round3(baseWfAcc),
       sign_hold: signHold,
       bands,
@@ -977,11 +886,13 @@ export function cheapestGas(p: SnapshotProtocol): { chain: string; gas: number }
   return best;
 }
 
-/** The one deposit every verdict prices: a flat $150 position on every row, the
- * convention the board's leaders state, so a FARM count means the same thing on
- * every radar that uses it. (v3 tiered the deposit by the protocol's TVL —
- * $50 to $250 — which made its counts read on a different scale than theirs.) */
-export const CAMPAIGN_CAPITAL_USD = 150;
+/** How much capital one farm position needs, from the protocol's own TVL. */
+function capitalFor(tvl: number): number {
+  if (tvl >= 5_000_000_000) return 250;
+  if (tvl >= 1_000_000_000) return 150;
+  if (tvl >= 100_000_000) return 100;
+  return 50;
+}
 
 /** How long to hold, from the protocol's age: younger protocols get a longer qualifying window. */
 function holdDaysFor(age: number | null): number {
@@ -1009,8 +920,8 @@ export interface Campaign {
 }
 
 /** Cost one wallet's campaign on a protocol and give the verdict the numbers earn. */
-export function campaign(p: SnapshotProtocol, age: number | null, odds: number, launchValue: number): Campaign {
-  const capital = CAMPAIGN_CAPITAL_USD;
+export function campaign(p: SnapshotProtocol, age: number | null, odds: number, launchValue: number, capitalOverride?: number): Campaign {
+  const capital = capitalOverride ?? capitalFor(p.tvl_usd);
   const hold = holdDaysFor(age);
   const weeks = Math.ceil(hold / 7);
   // Half an hour to set up, fifteen minutes a week, half an hour to close out.
@@ -1127,10 +1038,7 @@ export function buildBoard(
     const launch = Math.max(1, Math.round(p.tvl_usd * Math.exp(log)));
     const odds = predictOdds(ofit, p, snapshot.as_of);
     const implied = Math.max(1, Math.round(odds * launch));
-    // The campaign is priced from the odds the row prints (3dp), so every figure
-    // on the row follows from the row's own printed figures exactly — the entry's
-    // verification in main.ts re-derives the verdict from those printed figures.
-    const camp = campaign(p, age, Math.round(odds * 1000) / 1000, launch);
+    const camp = campaign(p, age, odds, launch);
     const f = valueFeatures(vfit, p, age);
     const lane: BoardRow['lane'] = watch.has(p.slug) ? 'watchlist' : p.tvl_usd >= snapshot.floor_usd ? 'off-list' : 'early';
     // The odds model's two logit contributions, for the detail view's breakdown.
@@ -1263,10 +1171,10 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     assumptions: [
       `Value is fitted on ${vreport.train_rows} like-for-like traded peers (a recorded market cap, not a wrapped, staked, bridged or versioned product); ${vreport.excluded_peers} traded records are excluded by that screen and listed by reason in the model report. The base is a shrunk category mean of log(market cap / TVL), pseudo-count ${CATEGORY_SHRINK}.`,
       `A value term is kept only when it lowers the typical miss (median absolute log error) in BOTH blind tests, leave-one-out and walk-forward, without raising either RMSE by more than ${Math.round(VALUE_RMSE_GUARD * 100)}%. The printed range is the 25th-75th percentile of the leave-one-out residuals (10th-90th in the detail view), with its coverage on both tests reported.`,
-      `Token odds are a logistic regression on a screened peer record: the ${oreport.train_rows} protocols with a known listing date that pass the board's own product screen (not a bridge, staking, exchange or versioned product of a token that already trades), ${oreport.train_records} of them with a token record. Its terms are log age listed, the shrunk category token share, and age-band steps at 1, 2 and 3 years — the record behind the odds is a staircase, not a slope — fitted by iteratively reweighted least squares with a ridge penalty of ${ODDS_RIDGE} on every coefficient but the intercept; a term joins only when it cuts the Brier score by at least ${ODDS_KEEP_MARGIN} in BOTH a 10-fold split and a walk-forward split. Odds are clamped to 3-97%. A protocol is called likely to record a token at odds of ${oreport.decision_threshold} or more, a threshold fitted on the earlier-listed half of the peers alone; every other protocol is still scored and ranked by its odds.`,
+      `Token odds are a logistic regression on the peers' token record (log age listed, shrunk category token share, and age-band steps at 1, 2 and 3 years — the record behind the odds is a staircase, not a slope), fitted by iteratively reweighted least squares with a ridge penalty of ${ODDS_RIDGE} on every coefficient but the intercept; a term joins only when it cuts the Brier score by at least ${ODDS_KEEP_MARGIN} in BOTH a 10-fold split and a walk-forward split. Odds are clamped to 3-97%.`,
       `Implied value is the expected launch value: token odds x the launch value (TVL x the fitted multiple). The launch value is shown beside it, so a giant with long odds and a small old protocol with short odds can be compared on both numbers.`,
       `A launch is priced as giving 5% of its implied value to early users; rival farming capital is put at 2% of TVL; capital held in a campaign is charged a T-bill's 4% a year. Gas is priced on the cheapest chain the protocol lists (Ethereum $8, Solana $0.60, Base/Arbitrum/Optimism/Polygon $0.20, other chains $1.50 where unlisted); farming on Ethereum mainnet costs $8 a step instead.`,
-      `Verdicts price the campaign net of gas and of what the same capital earns in a T-bill at 4% a year: FARM at $25 or more net per hour of work, MARGINAL when the campaign still beats the T-bill but pays less than $25 an hour, SKIP when it does not beat the T-bill. Every campaign is priced at one flat deposit of $${CAMPAIGN_CAPITAL_USD}, the convention the board's leaders state, so the counts read on their scale; the board's deposit control re-prices any other deposit from the same arithmetic. Hours count half an hour to set up, fifteen minutes a week, and half an hour to close out.`,
+      `Verdicts price the campaign net of gas and of what the same capital earns in a T-bill at 4% a year: FARM at $25 or more net per hour of work, MARGINAL when the campaign still beats the T-bill but pays less than $25 an hour, SKIP when it does not beat the T-bill. Hours count half an hour to set up, fifteen minutes a week, and half an hour to close out.`,
       `A protocol is said to record no token, never to have none: its DefiLlama record is what the snapshot carries. The board's implied value is this entry's own claim, never a prediction that a token will be issued.`,
     ],
     rows,
