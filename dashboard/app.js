@@ -1,4 +1,4 @@
-// Launch Radar v5's dashboard. It reads window.RADAR (written beside
+// Launch Radar v6's dashboard. It reads window.RADAR (written beside
 // dashboard/ by main.ts) and renders the ranked board, a filterable and
 // sortable table, a detail view for every protocol with its farm plan, the
 // live-token lane, and the model's own validation report. No network: every
@@ -376,7 +376,7 @@
       '<section class="detail"><h2>How the model is fitted</h2>' +
       '<p class="explain">The value model is fitted at run time on the ' + V.train_rows + ' protocols in this snapshot whose token already trades with a recorded market cap <b>and that pass the board\'s own product screen</b>. ' +
       V.excluded_peers + ' traded records are excluded by that screen (' + excl + '); they are listed here, not hidden. ' +
-      'For each peer, the log of market cap over TVL is the target. The base is a category mean shrunk toward the global multiple (×' + V.global_multiple + ') with a pseudo-count of 12. ' +
+      'For each peer, the log of market cap over TVL is the target. The base is a category mean shrunk toward the global multiple (×' + V.global_multiple + ') with a pseudo-count of 20. ' +
       'Adjustment terms — size (log TVL), chain count, growth (7-day change) and age — are then tried one at a time. A term is kept only if it lowers the <b>typical miss</b> (median absolute log error) in BOTH blind tests — leave-one-out over the peers, and a walk-forward split that fits the earlier-listed half and scores the later half — without raising either RMSE by more than 1%. ' +
       'On this snapshot the tests kept <b>' + (V.selected_terms.join(', ') || 'nothing') + '</b> (β ' + Object.keys(V.beta).map(function (k) { return k + ' ' + V.beta[k]; }).join(', ') + '); the rest were dropped, and the table below is the record of every trial, exactly as computed. The size term keeps its sign in ' + Math.round(V.sign_hold * 100) + '% of 200 bootstrap refits.</p>' +
       '<div class="evidence"><div class="card"><h3>Value — out-of-sample evidence (valueLadder)</h3>' +

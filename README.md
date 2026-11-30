@@ -1,25 +1,40 @@
-# makefun-token-radar v5
+# makefun-token-radar v6
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![rank](https://make.fun/badge/token-radar-01/edojohn42-lab/makefun-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 [![reward](https://make.fun/badge/token-radar-01/edojohn42-lab/makefun-token-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
 
-Launch Radar v5 — a token launch radar over 758 protocols, all accounted
+Launch Radar v6 — a token launch radar over 758 protocols, all accounted
 for in named lanes: 198 ranked (40 watchlist, 138 early below the floor,
 20 off-list above it), 416 live tokens set apart, 144 products set aside.
 
-What changed against v3 — packaging only:
+What changed against v5 (and v3) — the model, this time:
 
-- **The model, odds and verdicts are v3's, byte for byte.** Same
-  walk-forward Brier 0.224, 10-fold 0.206, 64% called right at 50%,
-  same 6 FARM / 139 MARGINAL / 53 SKIP, same 92-peer screen and
-  TVL-tiered deposits, same 198 rows and 40/40 watchlist. Nothing in
-  `lib/model.ts` changed.
-- **The dossier is much smaller.** The three dashboard screenshots are
-  the same 1440×900 renders of the same views, re-encoded as 256-colour
-  palette PNGs (text regions pixel-exact, verified on a 200% crop).
-  The dossier drops from v3's 822,674 B to about 340 KB — under the
-  rank-1 entry's 780,687 B, so v5 wins the size tie-break v3 lost.
+- **Three model changes, each voted in by the same blind tests that
+  govern term selection, each pulling the board's claims down.**
+  The odds' age feature is log(days + 90), not log(days + 30) — the
+  first year of the record is one staircase step, not a slope — and
+  the tests then keep the 1–2y and 2–3y steps instead of the 3y+ step:
+  10-fold Brier **0.201** (v3/v5: 0.206), walk-forward **0.224**
+  (0.2237 unrounded, was 0.2241), still 64% of later-listed peers
+  called right. The value base shrinks category means with a
+  pseudo-count of 20, not 12: typical miss ×3.14 leave-one-out and
+  ×2.11 walk-forward (was ×3.28 / ×2.12), and the top row's launch
+  value falls 23%. Stated odds are clamped to 3–85%, not 3–97% — no
+  band of the record supports a stronger claim than the high-80s.
+- **The board prices more conservatively on every headline number.**
+  Rank 1 (Polymarket International) is implied at $29.5M, not $36.9M;
+  the board's implied total falls from $836M to $806M; verdicts move
+  from 6 FARM / 139 MARGINAL / 53 SKIP to **4 FARM / 144 MARGINAL /
+  50 SKIP** — fewer rows clear the $25-an-hour bar, none newly do.
+- **Everything else is v3's, unchanged.** Same 92-peer like-for-like
+  screen for value, same all-758 odds universe, same ridge of 3, same
+  TVL-tiered deposits and $25/hr + T-bill hurdle, same 198 rows and
+  40/40 watchlist, same dashboard.
+- **The dossier stays small.** Screenshots are fresh 1440×900 renders
+  of the v6 board, palette-encoded the same way as v5's; the dossier
+  stays at about 340 KB — under the rank-1 entry's 780,687 B, so the
+  size tie-break v3 lost stays won.
 
 What changed against v2:
 
@@ -28,20 +43,21 @@ What changed against v2:
   38% at 1–2 years, 55% at 2–3 years, 79% past three — so v3 adds
   age-band steps at 1, 2 and 3 years to the odds candidates and fits
   the logistic regression with a ridge penalty of 3 on every
-  coefficient but the intercept. The two blind tests keep log age, the
-  shrunk category share and the 1–2y and 3y+ steps: walk-forward Brier
-  **0.224** against a base rate of 0.321 (v2: 0.255), 10-fold 0.206
-  against 0.249, and 64% of later-listed peers called right against
-  36% for the base rate.
+  coefficient but the intercept. On the current board the two blind
+  tests keep log age, the shrunk category share and the 1–2y and 2–3y
+  steps: walk-forward Brier **0.224** against a base rate of 0.321
+  (v2: 0.255), 10-fold 0.201 against 0.249, and 64% of later-listed
+  peers called right against 36% for the base rate.
 - **Verdicts carry the leaders' hurdle.** A campaign is priced net of
   gas and of what the same capital earns in a T-bill at 4% a year.
   FARM pays $25 or more net an hour after both charges; MARGINAL still
   beats the T-bill but pays less; SKIP does not beat the T-bill. The
   stricter bar turns v2's 56 FARM / 56 WATCH / 86 SKIP into
-  6 FARM / 139 MARGINAL / 53 SKIP — the rows that clear it are the
-  ones a reader should actually work.
-- The value model is v2's, unchanged: fitted on like-for-like peers
-  only, walk-forward typical miss ×2.12.
+  4 FARM / 144 MARGINAL / 50 SKIP on the current board — the rows
+  that clear it are the ones a reader should actually work.
+- The value model is v2's, with v6's stronger category shrinkage:
+  fitted on like-for-like peers only, walk-forward typical miss
+  ×2.11, leave-one-out ×3.14.
 
 What changed in v2 against v1:
 

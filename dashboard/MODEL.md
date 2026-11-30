@@ -1,10 +1,14 @@
-# How Launch Radar v5 is fitted
+# How Launch Radar v6 is fitted
 
-v5 is v3's model, odds and verdicts unchanged — every number below is
-v3's, re-derived at run time from the same sealed snapshot. The only
-change against v3 is packaging: the dashboard screenshots are the same
-1440×900 renders re-encoded as 256-colour palette PNGs, which cuts the
-dossier from 822,674 B to about 340 KB.
+v6 is the first version since v3 to change the model itself — three
+changes, each kept only because the same two blind tests that govern
+term selection voted for it on this snapshot, and each one pulling the
+board's claims down, not up: the odds' age feature uses a gentler
+offset, the value base shrinks category means harder, and stated odds
+are capped where the record stops supporting them. Everything else —
+the peer universes, the selection rules, the ridge, the verdict
+machinery — is v3's, unchanged. Every number below is re-derived at
+run time from the same sealed snapshot.
 
 This page is the model's own documentation, read beside the board. Every
 number named here is computed at run time from the sealed snapshot and
@@ -18,8 +22,10 @@ wrapped, staked, bridged or versioned product — the board's own product
 screen, applied to the training set), the log of market cap over TVL.
 
 - Base: a category mean of that log, shrunk toward the global mean with a
-  pseudo-count of 12. A category with two traded members borrows most of
-  its multiple from the whole field.
+  pseudo-count of 20 (12 until v5; at 12 the thinnest categories priced
+  launches off two or three peers' luck, and the stronger shrink lowers
+  the typical miss in both blind tests). A category with two traded
+  members borrows most of its multiple from the whole field.
 - Terms tried, one at a time, in `fitValueModel`: size (log TVL), chain
   count (log chains), growth (7-day change) and age (log days listed).
   A term is kept only when it lowers the typical miss — the median
@@ -42,13 +48,19 @@ growth, log chain count, an unknown-age flag, and age-band steps at 1, 2
 and 3 years. The steps exist because the record behind the odds is a
 staircase, not a slope — peers record tokens at 33% under one year, 38%
 at 1–2 years, 55% at 2–3 years and 79% past three — and a single log-age
-slope cannot price the steps. A term joins only when it cuts the Brier
-score by at least 0.002 in BOTH a 10-fold split and a walk-forward split.
-On this snapshot the tests keep log age, the category share and the 1–2y
-and 3y+ steps: walk-forward Brier 0.224 against a base rate of 0.321
-(v2's two-term fit: 0.255), 10-fold 0.206 against 0.249. Category shares
-are always computed from the training rows alone. Odds are clamped to
-3–97%.
+slope cannot price the steps. Age itself enters as log(days + 90): the
+first year of the record is one step, not a slope, and the gentler
+offset (90, not 30, since v6) is the one both blind tests vote for —
+offsets of 60 and 120 each lose one of them. A term joins only when it
+cuts the Brier score by at least 0.002 in BOTH a 10-fold split and a
+walk-forward split. On this snapshot the tests keep log age, the
+category share and the 1–2y and 2–3y steps (the slope now carries the
+old end, so the 3y+ step falls away): walk-forward Brier 0.224 (0.2237
+unrounded) against a base rate of 0.321 (v2's two-term fit: 0.255),
+10-fold 0.201 against 0.249. Category shares are always computed from
+the training rows alone. Odds are clamped to 3–85%: no band of the
+record supports a stronger claim than the high-80s, so the fitted
+curve is not allowed to state one.
 
 ## Implied value — the board's rank
 
@@ -68,8 +80,8 @@ the campaign's hours (half an hour to set up, fifteen minutes a week,
 half an hour to close out). The hurdle is the one the board's leaders
 state: FARM pays $25 or more net an hour after both charges, MARGINAL
 still beats the T-bill but pays less, SKIP does not beat the T-bill.
-On this board: 6 FARM, 139 MARGINAL, 53 SKIP (v2's $7.50 bar called 56
-of these FARM). The deposit control on the board re-prices every
+On this board: 4 FARM, 144 MARGINAL, 50 SKIP (v2's $7.50 bar called 56
+of these FARM; v3's board, before v6's model changes, called 6). The deposit control on the board re-prices every
 verdict from the same arithmetic (`repriceVerdict`).
 
 ## Integrity — checked in the browser

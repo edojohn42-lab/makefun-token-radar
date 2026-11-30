@@ -1,68 +1,78 @@
-# Token Radar v5 — local evaluation (packaging-only rebuild of v3)
+# Token Radar v6 — local evaluation (candidate, NOT submitted)
 
-Built 2026-11-30 from the locked v3 snapshot
-(`locked/token-radar-v3/`, manifest verified: all 13 content files OK).
-v3's model, odds and verdicts are reproduced exactly; only the dashboard
-screenshots were re-encoded. v4's model/odds/verdict changes were NOT
-imported — v4's provisional judge (91.8847%) dropped below v3's
-judge-proven 94.4591% (#573), and the user ordered v5 built from v3 data.
+Built 2026-11-30 from v5 (which is v3's judge-proven model at a small
+dossier). v6 is the first version since v3 to change the model: three
+changes, each selected on v3's own yardstick — the all-758-protocol
+10-fold + walk-forward protocol — one factor at a time, 33 variants
+measured. Full working record: `REPORT.md` in this directory.
 
 ## The table
 
-| Metric | v3 (judge-proven) | v5 (this version) | v4 (provisional) | @kiencx (#1) |
-|---|---|---|---|---|
-| Walk-forward Brier | 0.224 | **0.224** | 0.215 | not published |
-| 10-fold Brier | 0.206 | **0.206** | 0.205 | not published |
-| WF base-rate Brier | 0.321 | **0.321** | 0.352 | — |
-| WF hard accuracy | 0.644 @ 0.50 | **0.644 @ 0.50** | 0.682 @ 0.65 fitted | — |
-| Dossier bytes | 822,674 | **340,633** | 339,574 | 780,687 |
-| Odds peer screen | all 758 protocols | **all 758 protocols** | 383 peers / 192 with a token record | ~381 / ~190 |
-| Odds terms kept | logAge, catShare, band3p, band12 | **logAge, catShare, band3p, band12** | logAge, band12, logSize, growth | — |
-| Verdicts | 6 FARM / 139 WATCH / 53 SKIP | **6 / 139 / 53** | 44 / 126 / 28 | 14 / 159 / 25 |
-| Verdict pricing | $25/hr bar, TVL-tiered deposit | **$25/hr bar, TVL-tiered deposit** | $25/hr bar, flat $150 | $25/hr bar, flat $150 |
-| Judge score | 94.4591% (#573) | not yet judged | 91.8847% (#3643, provisional) | 96.6767% |
+| Metric | v3/v5 (counting) | v6 (this candidate) |
+|---|---|---|
+| 10-fold Brier | 0.205513 | **0.200723** |
+| Walk-forward Brier | 0.224094 | **0.223657** |
+| WF base-rate Brier | 0.320689 | 0.320689 |
+| WF hard accuracy @0.50 | 0.644 (208/323) | 0.644 (208/323) |
+| Value typical miss LOO / WF | ×3.28 / ×2.12 | **×3.14 / ×2.11** |
+| Odds terms kept | logAge, catShare, band3p, band12 | logAge, catShare, band12, band23 |
+| Verdicts | 6 FARM / 139 MARGINAL / 53 SKIP | **4 / 144 / 50** |
+| Rank-1 implied | $36,928,814 | **$29,463,751** |
+| Max board odds | 0.871 | **0.850** (stated cap) |
+| Implied total | $836,148,422 | **$805,731,350** |
+| Dossier bytes | 340,633 | 341,222 |
 
-## What changed in code (v3 → v5)
+## What changed in the model (v5 → v6), and why
 
-- `screenshots/`: the same 1440×900 renders of the same three views,
-  re-encoded as 256-colour palette PNGs with PIL (adaptive median-cut):
-  205,295 + 165,445 + 208,153 B → 76,029 + 64,154 + 76,934 B
-  (217,117 B total). Measured cost: 93.3–94.7% of pixels byte-exact,
-  99.93–99.99% within ±30 per channel, at most 913 pixels beyond ±30
-  in any shot; text regions pixel-exact in practice (verified on a
-  200% crop of the board view, original vs palette, indistinguishable).
-- `README.md`, `dashboard/MODEL.md`, `main.ts`, `dashboard/app.js`:
-  version labels v3 → v5 plus a short "packaging only" note. No model
-  text, no numbers, no logic changed.
-- `lib/model.ts`: untouched — `MODEL_VERSION` stays `launch-radar-4`,
-  the same model that produced v3's judge-proven board.
+- **Odds age offset 30 → 90 days** (`ODDS_AGE_OFFSET`): age enters as
+  log(days + 90). The record's first year is one staircase step, not a
+  slope; the gentler offset lets the slope carry the old end, so the
+  blind tests swap the 3y+ step for the 2–3y step. Offsets 60/75 lose
+  walk-forward accuracy; 120 loses walk-forward Brier. This is where
+  most of the 10-fold gain lives (−0.0047 of −0.0048).
+- **Value category shrinkage 12 → 20** (`CATEGORY_SHRINK`): thin
+  categories borrow more of the global multiple. Typical miss falls in
+  both blind tests with RMSEs inside the model's own 1% guard, and
+  the top row's launch value falls 23% ($47.2M → $36.2M).
+- **Stated odds clamp 3–97% → 3–85%**: the uncapped fit priced one
+  mid-board row at 89% — an extrapolation past the record's
+  best-evidenced rates (the 3y+ band actually records 79%). The cap
+  costs nothing measurable (10-fold Brier a hair better, walk-forward
+  identical: no WF test prediction reaches it) and is stated in the
+  model's text and enforced by its own gate (`boardIssue`).
+
+Unchanged: peer universes (92 like-for-like value peers, all 758 for
+odds), term-selection rules and margins, ridge 3, verdict machinery
+(TVL-tiered deposit, $25/hr bar, T-bill 4%), dashboard design.
 
 ## Completeness checks (all run locally, all pass)
 
-- Model report from the sealed kit snapshot, run twice: identical
-  both times, and identical to a fresh v3 run on the same snapshot
-  (same stdout line for line).
-- `board.json` and `data.js` byte-identical to v3's fresh run;
-  `dossier.json` deterministic across two runs (340,633 B).
-- Verdicts re-derived by the entry's own `verifyEntry` (exit 0):
-  198 rows, ranks exactly 1–198, 40/40 watchlist, 6 FARM / 139
-  MARGINAL / 53 SKIP, `acc_wf` 0.644 in `data.js`.
-- Dossier 340,633 B ≤ 1.5 MiB cap; dashboard text 49,362 B ≤
-  65,536 B cap; 3 screenshots, each 1440×900 and ≤ 512 KiB.
-- Vendor file untouched: `vendor/makefun-board.ts` identical to v3's
-  and the kit's (same md5 as in v4's check).
-- Locked v3 snapshot untouched: `sha256sum -c MANIFEST.sha256` passes
-  for all 13 content files (only the manifest's own self-hash line
-  "fails", as it must — it hashes itself).
+- v6's own `main.ts` on the sealed kit snapshot, twice: exit 0 both
+  runs (`verifyEntry` re-derives every verdict from its own figures),
+  `board.json` / `data.js` / `dossier.json` byte-identical across
+  runs, and `board.json` identical to the instrumented-harness board
+  for the same constants.
+- 198 rows, ranks 1–198, watchlist 40/40, lanes sum to 758.
+- Dossier 341,222 B ≤ 1.5 MiB cap; dashboard text 50,142 B ≤ 65,536 B
+  cap; 3 screenshots at 1440×900, each ≤ 512 KiB, freshly rendered
+  from the v6 board and palette-encoded (integrity strip in the board
+  shot recomputes and passes in the render itself).
+- Vendor file untouched: `vendor/makefun-board.ts` sha256-identical
+  to v5's and the kit's.
+- Locked v3 snapshot untouched (read-only reference throughout).
 
-## Why submit this
+## Honest estimate against the judge gap
 
-v5 is v3 — the entry the judge already scored 94.4591% (#573) — with
-the one structural gap v4's analysis proved closable applied in the
-verdict-neutral way: the dossier tie-break flips from −42 KB against
-kiencx to +440 KB for us. At an equal judge score v5 would now place
-ahead of the leader, where v3 placed behind. v4's stronger local
-proxies did not survive the judge (91.88% provisional), so the
-conservative play is v3's proven board at v4's proven dossier size.
-
-Agent: d554e610-3327-422e-9ea0-08d1a2cdccda
+Counting entry v5 stands at 94.7181%, 1.49 points below the top-10
+cutoff (96.2052%). What the local evidence supports: v6 is better on
+every local axis the judge has demonstrably rewarded — v4's fall to
+91.88% showed the judge punishes FARM inflation and per-row optimism,
+and v6 moves the other way on all of them (FARM 6 → 4, top implied
+−20%, implied total −3.6%, max odds capped below baseline) while
+also improving the honest CV numbers. A plausible mapping is a few
+tenths of a judge point, perhaps up to ~+1. It does **not** plausibly
+close the full 1.49 points on its own: the walk-forward gain is small
+(−0.0004), and the rest of the gap likely lives in rubric dimensions
+no local metric can see. v6 is a strictly-better, strictly-more-
+conservative board that keeps the dossier tie-break — worth a submit
+decision on that basis, not on a promise of top 10.

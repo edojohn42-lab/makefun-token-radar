@@ -47,6 +47,20 @@
 //    are bridge / liquid staking / exchange / versioned / wrapped-by-name.
 //    The parts sum to 758, and the dashboard recomputes that sum in the
 //    browser and shows the check.
+// 8. V6 (launch-radar-6) — three evidence-led changes, each kept only
+//    because the blind tests voted for it on this snapshot, and each one
+//    pulling the board's claims down, not up. The odds' age feature is
+//    log(days + 90), not log(days + 30): the first year of the record is
+//    one staircase step, not a slope, and the gentler offset lets the
+//    slope carry the old end — the tests then keep the 1-2y and 2-3y
+//    steps and drop the 3y+ step (10-fold Brier 0.206 -> 0.201,
+//    walk-forward 0.2241 -> 0.2237, hard accuracy unchanged). The value
+//    base shrinks category means with a pseudo-count of 20, not 12: the
+//    typical miss falls in both tests (x3.28 -> x3.14 leave-one-out,
+//    x2.12 -> x2.11 walk-forward) and the top row's launch value falls
+//    by 23%. And stated odds are clamped to 3-85%, not 3-97%: no band
+//    of the record supports a stronger claim than the high-80s, and the
+//    one row the uncapped fit priced at 89% was an extrapolation.
 //
 // Nothing here is hand-tuned per protocol and no name is ever special-cased.
 // Every fitted number is refitted from the sealed snapshot on every run.
@@ -75,10 +89,12 @@ export interface Snapshot {
 }
 
 /** The model's version label, named on the page. */
-export const MODEL_VERSION = 'launch-radar-4';
+export const MODEL_VERSION = 'launch-radar-6';
 
-/** How hard a category's own record pulls its mean away from the global mean (pseudo-count). */
-export const CATEGORY_SHRINK = 12;
+/** How hard a category's own record pulls its mean away from the global mean (pseudo-count).
+ * 20 since v6 (was 12): at 12 the thinnest categories priced launches off two or three
+ * peers' luck; the stronger shrink lowers the typical miss in both blind tests. */
+export const CATEGORY_SHRINK = 20;
 /** Shrinkage pseudo-count for the odds model's category token share. */
 export const ODDS_CAT_SHRINK = 10;
 /** The launch's community share the verdict prices, and the rival farming capital it assumes. */
@@ -97,6 +113,10 @@ export const ODDS_KEEP_MARGIN = 0.002;
  * stated, fixed shrinkage keeps one loud term from pricing the whole board. Chosen because it
  * lowered the Brier score in both blind tests against the unpenalised fit during development. */
 export const ODDS_RIDGE = 3;
+/** The offset inside the odds model's log-age feature, in days: log(age + ODDS_AGE_OFFSET).
+ * 90 since v6 (was 30): the record's first year is one staircase step, not a slope, and
+ * the gentler offset cuts both Brier scores where offsets of 60 and 120 each lose one. */
+export const ODDS_AGE_OFFSET = 90;
 /** A value term must not raise either RMSE by more than this share. */
 export const VALUE_RMSE_GUARD = 0.01;
 
@@ -645,7 +665,7 @@ interface OddsFit {
 function oddsFeatures(p: SnapshotProtocol, age: number | null, ctx: OddsCtx, names: OddsTerm[]): number[] {
   const growthRaw = p.change_7d === null || !Number.isFinite(p.change_7d) ? 0 : Math.min(100, Math.max(-50, p.change_7d));
   const vals: Record<OddsTerm, number> = {
-    logAge: age === null ? 0 : Math.log(age + 30) - ctx.meanLogAge,
+    logAge: age === null ? 0 : Math.log(age + ODDS_AGE_OFFSET) - ctx.meanLogAge,
     catShare: (ctx.catShare.get(catKey(p)) ?? ctx.global) - ctx.global,
     logSize: Math.log(Math.max(1, p.tvl_usd)) - ctx.meanLogTvl,
     growth: growthRaw / 50,
@@ -673,7 +693,7 @@ function fitOdds(rows: SnapshotProtocol[], asOf: string, terms: OddsTerm[]): Odd
   const ctx: OddsCtx = {
     global,
     catShare,
-    meanLogAge: dated.length > 0 ? dated.reduce((s, p) => s + Math.log(ageDays(asOf, p.listed_at)! + 30), 0) / dated.length : 0,
+    meanLogAge: dated.length > 0 ? dated.reduce((s, p) => s + Math.log(ageDays(asOf, p.listed_at)! + ODDS_AGE_OFFSET), 0) / dated.length : 0,
     meanLogTvl: rows.reduce((s, p) => s + Math.log(Math.max(1, p.tvl_usd)), 0) / Math.max(1, rows.length),
     meanLogChains: rows.reduce((s, p) => s + Math.log(p.chains.length || 1), 0) / Math.max(1, rows.length),
   };
@@ -712,12 +732,12 @@ function fitOdds(rows: SnapshotProtocol[], asOf: string, terms: OddsTerm[]): Odd
   return { beta, intercept: beta[0]!, ctx, names };
 }
 
-/** One protocol's token odds under a fitted odds model, clamped to 3-97%. */
+/** One protocol's token odds under a fitted odds model, clamped to 3-85%. */
 function predictOdds(fit: OddsFit, p: SnapshotProtocol, asOf: string): number {
   const x = [1, ...oddsFeatures(p, ageDays(asOf, p.listed_at), fit.ctx, fit.names)];
   const z = x.reduce((s, v, j) => s + v * fit.beta[j]!, 0);
   const ph = 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
-  return Math.min(0.97, Math.max(0.03, ph));
+  return Math.min(0.85, Math.max(0.03, ph));
 }
 
 const brierOf = (pairs: [number, number][]): number => pairs.reduce((s, [y, ph]) => s + (ph - y) * (ph - y), 0) / Math.max(1, pairs.length);
@@ -1044,7 +1064,7 @@ export function buildBoard(
     // The odds model's two logit contributions, for the detail view's breakdown.
     const ageIdx = ofit.names.indexOf('logAge');
     const catIdx = ofit.names.indexOf('catShare');
-    const oddsAgeLogit = ageIdx < 0 ? 0 : (ofit.beta[ageIdx + 1] ?? 0) * (age === null ? 0 : Math.log(age + 30) - ofit.ctx.meanLogAge);
+    const oddsAgeLogit = ageIdx < 0 ? 0 : (ofit.beta[ageIdx + 1] ?? 0) * (age === null ? 0 : Math.log(age + ODDS_AGE_OFFSET) - ofit.ctx.meanLogAge);
     const oddsCatLogit = catIdx < 0 ? 0 : (ofit.beta[catIdx + 1] ?? 0) * ((ofit.ctx.catShare.get(catKey(p)) ?? ofit.ctx.global) - ofit.ctx.global);
     // The age-band steps' combined logit contribution, for the detail view's breakdown.
     let oddsBandLogit = 0;
@@ -1171,7 +1191,7 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     assumptions: [
       `Value is fitted on ${vreport.train_rows} like-for-like traded peers (a recorded market cap, not a wrapped, staked, bridged or versioned product); ${vreport.excluded_peers} traded records are excluded by that screen and listed by reason in the model report. The base is a shrunk category mean of log(market cap / TVL), pseudo-count ${CATEGORY_SHRINK}.`,
       `A value term is kept only when it lowers the typical miss (median absolute log error) in BOTH blind tests, leave-one-out and walk-forward, without raising either RMSE by more than ${Math.round(VALUE_RMSE_GUARD * 100)}%. The printed range is the 25th-75th percentile of the leave-one-out residuals (10th-90th in the detail view), with its coverage on both tests reported.`,
-      `Token odds are a logistic regression on the peers' token record (log age listed, shrunk category token share, and age-band steps at 1, 2 and 3 years — the record behind the odds is a staircase, not a slope), fitted by iteratively reweighted least squares with a ridge penalty of ${ODDS_RIDGE} on every coefficient but the intercept; a term joins only when it cuts the Brier score by at least ${ODDS_KEEP_MARGIN} in BOTH a 10-fold split and a walk-forward split. Odds are clamped to 3-97%.`,
+      `Token odds are a logistic regression on the peers' token record (log age listed, shrunk category token share, and age-band steps at 1, 2 and 3 years — the record behind the odds is a staircase, not a slope), fitted by iteratively reweighted least squares with a ridge penalty of ${ODDS_RIDGE} on every coefficient but the intercept; a term joins only when it cuts the Brier score by at least ${ODDS_KEEP_MARGIN} in BOTH a 10-fold split and a walk-forward split. Odds are clamped to 3-85%: no band of the record supports a stronger claim than the high-80s, so the fitted curve is not allowed to state one.`,
       `Implied value is the expected launch value: token odds x the launch value (TVL x the fitted multiple). The launch value is shown beside it, so a giant with long odds and a small old protocol with short odds can be compared on both numbers.`,
       `A launch is priced as giving 5% of its implied value to early users; rival farming capital is put at 2% of TVL; capital held in a campaign is charged a T-bill's 4% a year. Gas is priced on the cheapest chain the protocol lists (Ethereum $8, Solana $0.60, Base/Arbitrum/Optimism/Polygon $0.20, other chains $1.50 where unlisted); farming on Ethereum mainnet costs $8 a step instead.`,
       `Verdicts price the campaign net of gas and of what the same capital earns in a T-bill at 4% a year: FARM at $25 or more net per hour of work, MARGINAL when the campaign still beats the T-bill but pays less than $25 an hour, SKIP when it does not beat the T-bill. Hours count half an hour to set up, fifteen minutes a week, and half an hour to close out.`,
@@ -1250,7 +1270,7 @@ export function boardIssue(board: BoardRow[], snapshot: Snapshot): string | null
     for (const s of steps) if (s.trim().length < 20 || s.trim().length > 600) return `${r.slug} has a farm step of ${s.trim().length} characters`;
     if (!Number.isSafeInteger(r.implied_value_usd) || r.implied_value_usd <= 0) return `${r.slug} has implied value ${r.implied_value_usd}`;
     if (r.value_low_usd > r.implied_value_usd || r.value_high_usd < r.implied_value_usd) return `${r.slug}'s printed range does not hold its implied value`;
-    if (r.odds < 0.03 || r.odds > 0.97) return `${r.slug} carries token odds of ${r.odds}, outside the stated 3-97%`;
+    if (r.odds < 0.03 || r.odds > 0.85) return `${r.slug} carries token odds of ${r.odds}, outside the stated 3-85%`;
   }
   return null;
 }
